@@ -1,5 +1,6 @@
-#include "editor.hpp"
-
+#include "C:\Users\user\Desktop\prog\include\editor.hpp"
+#include "C:\Users\user\Desktop\prog\include\ppm_file.hpp"
+#include "C:\Users\user\Desktop\prog\include\filter.hpp"
 #include <cctype>
 #include <iomanip>
 #include <iostream>
@@ -9,8 +10,6 @@
 
 namespace {
 
-// Сравнивает название команды без учёта регистра. Аргументы командной
-// строки менять нельзя, поэтому регистр учитывается здесь, а не при чтении.
 bool is_command(const std::string& word, const char* name) {
     std::string lower = word;
     for (char& c : lower) {
@@ -19,8 +18,6 @@ bool is_command(const std::string& word, const char* name) {
     return lower == name;
 }
 
-// Целое число из слова: всё слово — число, и оно помещается в int.
-// Знак «+» и «-» понимается. Строковый поток сам сообщит о переполнении.
 bool parse_int(const std::string& word, int& out) {
     std::istringstream in(word);
     int value = 0;
@@ -31,8 +28,6 @@ bool parse_int(const std::string& word, int& out) {
     return true;
 }
 
-// Несколько чисел подряд из words, начиная со слова first. При ошибке
-// печатает, какое слово не число.
 bool parse_ints(const std::vector<std::string>& words, std::size_t first, int* out, int count) {
     for (int i = 0; i < count; ++i) {
         const std::string& word = words[first + static_cast<std::size_t>(i)];
@@ -44,9 +39,6 @@ bool parse_ints(const std::vector<std::string>& words, std::size_t first, int* o
     return true;
 }
 
-// Цвет как 0xRRGGBB: шесть шестнадцатеричных цифр с ведущими нулями.
-// Флаги потока после вывода возвращаются: иначе все следующие числа
-// тоже печатались бы шестнадцатеричными.
 void print_hex(Color color) {
     std::ios::fmtflags flags = std::cout.flags();
     char fill = std::cout.fill();
@@ -56,17 +48,12 @@ void print_hex(Color color) {
     std::cout.fill(fill);
 }
 
-// Изображение передаётся по значению: внутри функции живёт копия.
-// Её создаёт копирующий конструктор при входе, уничтожает деструктор
-// при выходе. Оригинал не меняется.
 void show_by_value(Image copy) {
     std::cout << "  inside the function, the copy:\n";
     copy.set_pixel(0, 0, Color::from_rgb(255, 0, 0));
     copy.print_short();
 }
 
-// Возвращает изображение по значению. Копии при возврате нет: компилятор
-// строит результат прямо там, куда его присваивают.
 Image make_gradient(int width, int height) {
     Image result(width, height);
     result.fill_gradient();
@@ -100,6 +87,7 @@ void Editor::print_help() {
               << "  minmax                   - the darkest and the brightest point\n"
               << "  load <file>              - read a PPM, either P3 or P6\n"
               << "  save <file> [text|bin]   - write, text P3 by default\n"
+              << "  filters                  - apply all filters in sequence\n"
               << "  colors                   - check the color operations\n"
               << "  demo                     - object lifetime: copies and moves\n"
               << "  stress [n]               - create, copy, move and destroy n times\n"
@@ -119,10 +107,8 @@ bool Editor::ensure_image(int width, int height) {
     if (!image_.empty() && image_.width() == width && image_.height() == height) {
         return true;
     }
-    // Новое изображение создаётся раньше, чем освобождается старое: если
-    // размер неверный, конструктор бросит исключение, и прежнее останется.
     try {
-        image_ = Image(width, height);   // временный объект перемещается в image_
+        image_ = Image(width, height);
     } catch (const std::invalid_argument& error) {
         std::cout << "Cannot create an image " << width << " x " << height << ": "
                   << error.what() << '\n';
@@ -164,16 +150,12 @@ void Editor::command_gen(const std::vector<std::string>& words) {
         std::cout << "Specify the kind: gradient, checker or stripes\n";
         return;
     }
-    // Необязательный числовой параметр: размер клетки или число полос.
     bool has_parameter = words.size() >= 3;
     int parameter = 0;
     if (has_parameter && !parse_int(words[2], parameter)) {
         std::cout << "Not a number: " << words[2] << '\n';
         return;
     }
-    // Генератор рисует на изображении того размера, какой есть: размер
-    // задаёт команда size, load или crop. Если изображения ещё нет,
-    // создаётся 256 на 256.
     if (image_.empty() && !ensure_image(256, 256)) {
         return;
     }
@@ -284,7 +266,6 @@ void Editor::command_fill(const std::vector<std::string>& words) {
         std::cout << "Five numbers needed: fill <x> <y> <r> <g> <b>\n";
         return;
     }
-    // Пять чисел подряд: координаты точки и три канала цвета.
     int v[5] = { 0, 0, 0, 0, 0 };
     if (!parse_ints(words, 1, v, 5)) {
         return;
@@ -297,10 +278,6 @@ void Editor::command_fill(const std::vector<std::string>& words) {
     print_fill_report(image_.flood_fill(v[0], v[1], color));
 }
 
-// Заливка из угла (0, 0) на трёх картинках. Каждая — отдельный локальный
-// объект: изображение пользователя не трогается, а память картинки
-// освобождается сама в конце её блока. Шахматка: залита одна клетка.
-// Градиент: залит один столбец. Одноцветная картинка: залита вся.
 void Editor::command_filltest() {
     Color red = Color::from_rgb(255, 0, 0);
     {
@@ -347,9 +324,7 @@ void Editor::command_load(const std::vector<std::string>& words) {
     }
     const std::string& path = words[1];
     PpmFormat format = PpmFormat::text;
-    // load читает во временное изображение и перемещает его в image_,
-    // только если файл прочитан целиком: оборванный файл не портит открытое.
-    ImageStatus status = image_.load(path, format);
+    ImageStatus status = PpmFile::load(path, image_, format);
     if (status != ImageStatus::ok) {
         std::cout << "Cannot read " << path << ": " << Image::status_text(status) << '\n';
         return;
@@ -363,7 +338,6 @@ void Editor::command_save(const std::vector<std::string>& words) {
     if (!require_image()) {
         return;
     }
-    // Без аргумента изображение пишется в файл, заданный при запуске.
     std::string path = words.size() >= 2 ? words[1] : path_;
     if (path.empty()) {
         std::cout << "Specify the file name: save <file> [text|bin]\n";
@@ -378,7 +352,7 @@ void Editor::command_save(const std::vector<std::string>& words) {
             return;
         }
     }
-    ImageStatus status = image_.save(path, format);
+    ImageStatus status = PpmFile::save(path, image_, format);
     if (status != ImageStatus::ok) {
         std::cout << "Cannot write " << path << ": " << Image::status_text(status) << '\n';
         return;
@@ -388,21 +362,51 @@ void Editor::command_save(const std::vector<std::string>& words) {
               << (format == PpmFormat::binary ? "binary P6" : "text P3") << ")\n";
 }
 
-// Таблица преобразований на краевых и обычном цвете, упаковка цвета
-// в число и обратно, и что бывает с беззнаковым каналом без насыщения.
+// Применение списка фильтров к изображению в одном цикле.
+// Контейнер хранит указатели на базовый класс Filter — конкретные типы
+// фильтров неизвестны в точке применения (полиморфизм).
+void Editor::command_filters() {
+    if (!require_image()) {
+        return;
+    }
+
+    std::vector<Filter*> filters;
+    filters.push_back(new InvertFilter());
+    filters.push_back(new GrayscaleFilter());
+    filters.push_back(new BrightnessFilter(30));
+    filters.push_back(new ContrastFilter(150));
+    filters.push_back(new BlurFilter());
+
+    std::cout << "Applying " << filters.size() << " filters in sequence:\n";
+    for (const Filter* filter : filters) {
+        std::cout << "  " << filter->name() << '\n';
+        filter->apply(image_);
+    }
+
+    // Освобождаем память — деструктор базового класса виртуальный,
+    // поэтому вызовется правильный деструктор каждого наследника.
+    for (Filter* filter : filters) {
+        delete filter;
+    }
+
+    std::cout << "All filters applied. Size: " << image_.width() << " x "
+              << image_.height() << '\n';
+}
+
+ImageStatus Editor::save_to_path() const {
+    return PpmFile::save(path_, image_, PpmFormat::text);
+}
+
 void Editor::command_colors() {
     const std::uint32_t samples[] = {
-        0x000000u,   // чёрный: затемнять некуда
-        0xFFFFFFu,   // белый: осветлять некуда
-        0xFF0000u,   // красный: один канал на максимуме, два на нуле
-        0x3C78B4u    // произвольный
+        0x000000u, 0xFFFFFFu, 0xFF0000u, 0x3C78B4u
     };
     std::cout << std::left << std::setw(8) << "original" << "  " << std::setw(11) << "channels"
               << "  " << std::setw(8) << "brighter" << "  " << std::setw(8) << "darker" << "  "
               << std::setw(8) << "inverted" << "  gray\n" << std::right;
     for (std::uint32_t packed : samples) {
         Color color = Color::from_packed(packed);
-        Color brighter = color;   // копия: brighten меняет объект, через который вызван
+        Color brighter = color;
         brighter.brighten(40);
         Color darker = color;
         darker.darken(40);
@@ -419,18 +423,12 @@ void Editor::command_colors() {
         print_hex(color.to_gray());
         std::cout << '\n';
     }
-
-    // Упаковка и распаковка взаимно обратны: каналы возвращаются те же.
     Color round = Color::from_rgb(17, 200, 255);
     Color back = Color::from_packed(round.packed());
     std::cout << "\nPacking round trip: 17 200 255 -> ";
     print_hex(round);
     std::cout << " -> " << static_cast<int>(back.red()) << ' ' << static_cast<int>(back.green())
               << ' ' << static_cast<int>(back.blue()) << '\n';
-
-    // Беззнаковая арифметика идёт по модулю: ниже нуля значение не уходит,
-    // а «проворачивается» к верхней границе типа. Ошибкой это не считается,
-    // поэтому ни компилятор, ни санитайзер ничего не скажут.
     std::cout << "\nSubtracting 40 from a channel equal to 30:\n";
     std::uint8_t narrow = 30;
     narrow = static_cast<std::uint8_t>(narrow - 40);
@@ -447,23 +445,15 @@ void Editor::command_colors() {
               << '\n';
 }
 
-// Опыты со временем жизни. Image::trace включает сообщения из конструкторов,
-// деструктора, копий и перемещений; Image::live_count показывает, сколько
-// изображений владеют буфером.
 void Editor::command_demo() {
     Image::trace = true;
-
-    // Все объекты опытов живут в этом блоке, чтобы сообщения их деструкторов
-    // появились до того, как trace выключится.
     {
-
         std::cout << "1. A stack object is destroyed when the block ends:\n";
         {
             Image image(4, 3);
             std::cout << "  inside the block, images: " << Image::live_count() << '\n';
-        }   // здесь вызывается деструктор image
-        std::cout << "  after the block, images: " << Image::live_count() << "\n\n";
-
+        }
+        std::cout << "  after the block, images: " << Image::live_count() << "\n";
         std::cout << "2. Pass by value - a copy is created and destroyed:\n";
         Image original(64, 48);
         original.fill_gradient();
@@ -471,44 +461,38 @@ void Editor::command_demo() {
         std::cout << "  after the function the original is unchanged:\n";
         original.print_short();
         std::cout << '\n';
-
         std::cout << "3. The copy is independent of the original:\n";
-        Image copy = original;   // это копирующий конструктор, а не присваивание
+        Image copy = original;
         copy.set_pixel(0, 0, Color::from_rgb(0, 255, 0));
         copy.print_short();
         original.print_short();
         std::cout << '\n';
-
         std::cout << "4. Copy assignment and self-assignment:\n";
         Image other(2, 2);
         other = original;
         other.print_short();
-        Image& same = other;   // через ссылку: прямое other = other компилятор считает опечаткой
+        Image& same = other;
         other = same;
         std::cout << '\n';
-
         std::cout << "5. Moves: the buffer changes owner, nothing is copied:\n";
-        Image made = make_gradient(32, 16);   // возврат по значению: ни копии, ни перемещения
-        Image moved = std::move(made);        // перемещающий конструктор
+        Image made = make_gradient(32, 16);
+        Image moved = std::move(made);
         std::cout << "  the source after the move:\n";
         made.print_short();
-        moved = Image(8, 8);                  // временный объект перемещается в moved
+        moved = Image(8, 8);
         moved.print_short();
         std::cout << '\n';
-
         std::cout << "6. Invalid size - no object is created:\n";
         try {
             Image broken(0, 100);
         } catch (const std::exception& error) {
             std::cout << "  caught: " << error.what() << '\n';
         }
-    }   // здесь деструкторы moved, made, other, copy, original — в обратном порядке
+    }
     std::cout << "End of demo: the objects were destroyed in reverse order of creation.\n";
     Image::trace = false;
 }
 
-// Создаёт, копирует, перемещает и уничтожает изображения times раз.
-// Если что-то не освобождается, потребление памяти растёт с каждым кругом.
 void Editor::command_stress(const std::vector<std::string>& words) {
     int times = 100;
     if (words.size() >= 2 && (!parse_int(words[1], times) || times <= 0)) {
@@ -519,13 +503,13 @@ void Editor::command_stress(const std::vector<std::string>& words) {
     for (int i = 0; i < times; ++i) {
         Image image(512, 512);
         image.fill_gradient();
-        Image copy(image);                 // копирующий конструктор
+        Image copy(image);
         Image other(16, 16);
-        other = copy;                      // копирующее присваивание
-        Image taken = std::move(other);    // перемещение
+        other = copy;
+        Image taken = std::move(other);
         taken.set_pixel(0, 0, Color::from_rgb(1, 2, 3));
-        copy.rotate(90);                   // результат перемещается на место copy
-    }                                      // четыре деструктора на каждом круге
+        copy.rotate(90);
+    }
     std::cout << "Cycles: " << times << ", images now: " << Image::live_count() << '\n';
 }
 
@@ -560,6 +544,8 @@ bool Editor::execute(const std::vector<std::string>& words) {
         command_load(words);
     } else if (is_command(name, "save")) {
         command_save(words);
+    } else if (is_command(name, "filters")) {
+        command_filters();
     } else if (is_command(name, "colors")) {
         command_colors();
     } else if (is_command(name, "demo")) {
@@ -571,7 +557,6 @@ bool Editor::execute(const std::vector<std::string>& words) {
     } else if (is_command(name, "quit") || is_command(name, "exit")) {
         return false;
     } else {
-        // Неизвестная операция работу не завершает: печатаем подсказку и ждём дальше.
         std::cout << "Unknown operation: " << name << '\n';
         std::cout << "Type help to see the list of operations.\n";
     }

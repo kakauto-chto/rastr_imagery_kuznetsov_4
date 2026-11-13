@@ -2,20 +2,10 @@
 #include <sstream>
 #include <string>
 #include <vector>
-
-#include "editor.hpp"
-
-// Практика 10: изображение само выделяет и освобождает память под пиксели.
-// Всё, что умел редактор на практике 9, осталось; добавились команды demo
-// и stress — опыты со временем жизни, копированием и перемещением.
-//
-//   ./raster                             — интерактивный режим
-//   ./raster <file> <operation> [args]   — одна операция, результат в файл
+#include "C:\Users\user\Desktop\prog\include\editor.hpp"
 
 namespace {
 
-// Ошибки запуска, после которых программа завершается с ненулевым кодом,
-// идут в поток ошибок. Ответы на команды — в обычный вывод.
 void print_usage(const char* program) {
     std::cerr << "Usage:\n"
               << "  " << program << "                            interactive mode\n"
@@ -25,8 +15,6 @@ void print_usage(const char* program) {
               << "  " << program << " checker.ppm gen checker 16\n";
 }
 
-// Одна операция. Если после неё есть изображение, оно записывается в файл:
-// так редактор можно вызывать из скриптов для генерации тестовых картинок.
 int run_once(int argc, char* argv[]) {
     std::cout << "Arguments: " << argc << '\n';
     for (int i = 0; i < argc; ++i) {
@@ -36,8 +24,6 @@ int run_once(int argc, char* argv[]) {
         print_usage(argv[0]);
         return 1;
     }
-    // Редактор маленький: пиксели изображения лежат в куче. Обычная
-    // локальная переменная — и деструктор освободит всё при выходе.
     Editor editor;
     editor.set_path(argv[1]);
     std::vector<std::string> words(argv + 2, argv + argc);
@@ -55,8 +41,6 @@ int run_once(int argc, char* argv[]) {
     return 0;
 }
 
-// Интерактивный режим: операции по одной, пока не будет команды выхода
-// или ввод не кончится. Обе причины сводятся к одному флагу running.
 int run_interactive() {
     Editor editor;
     std::cout << "Raster editor. Type help for the list of operations.\n";
@@ -67,7 +51,6 @@ int run_interactive() {
         if (!std::getline(std::cin, line)) {
             running = false;
         } else {
-            // Строка любой длины: std::string растёт сам, переполнять нечего.
             std::istringstream stream(line);
             std::vector<std::string> words;
             std::string word;

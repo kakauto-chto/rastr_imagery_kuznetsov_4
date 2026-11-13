@@ -1,17 +1,23 @@
-#include "color.hpp"
+#include "C:\Users\user\Desktop\prog\include\color.hpp"
+
+// ============================================================================
+// Инвариант класса Color:
+// - Каждый канал (red_, green_, blue_) находится в диапазоне [0, 255].
+// - Цвет всегда корректен: нет отрицательных значений или значений > 255.
+// - Методы brighten()/darken() используют насыщение (clamp), чтобы
+//   гарантировать соблюдение инварианта при любых входных значениях.
+// - packed() и from_packed() взаимно обратны: каналы восстанавливаются точно.
+// ============================================================================
 
 namespace {
-
-// Где лежит каждый канал в числе 0xRRGGBB.
 constexpr int RED_SHIFT = 16;
 constexpr int GREEN_SHIFT = 8;
-constexpr std::uint32_t CHANNEL_MASK = 0xFFu;   // восемь младших битов: ровно один канал
-
+constexpr std::uint32_t CHANNEL_MASK = 0xFFu;
 } // namespace
 
 Color Color::from_rgb(std::uint8_t red, std::uint8_t green, std::uint8_t blue) {
     Color color;
-    color.red_ = red;   // закрытые поля доступны: метод принадлежит тому же классу
+    color.red_ = red;
     color.green_ = green;
     color.blue_ = blue;
     return color;
@@ -24,8 +30,6 @@ Color Color::from_packed(std::uint32_t packed) {
 }
 
 std::uint32_t Color::packed() const {
-    // Канал приводится к uint32_t до сдвига: иначе после целочисленного
-    // повышения он стал бы знаковым int.
     return (static_cast<std::uint32_t>(red_) << RED_SHIFT)
            | (static_cast<std::uint32_t>(green_) << GREEN_SHIFT) | blue_;
 }
@@ -44,14 +48,7 @@ bool Color::same_as(Color other) const {
     return red_ == other.red_ && green_ == other.green_ && blue_ == other.blue_;
 }
 
-// Явный this. Вызов color.brighten(40) компилятор превращает в вызов
-// функции, которой скрытым первым параметром передан адрес color —
-// это и есть this. this->red_ — канал того самого цвета; обычно this->
-// не пишут, здесь он оставлен для наглядности. *this — сам объект:
-// возвращая ссылку на него, метод позволяет продолжить цепочку на том же
-// объекте, а не на копии.
 Color& Color::brighten(int amount) {
-    // Вычисления идут в int: в uint8_t проверять насыщение уже поздно.
     this->red_ = clamp(this->red_ + amount);
     this->green_ = clamp(this->green_ + amount);
     this->blue_ = clamp(this->blue_ + amount);
@@ -59,13 +56,10 @@ Color& Color::brighten(int amount) {
 }
 
 Color& Color::darken(int amount) {
-    return brighten(-amount);   // то же, что this->brighten(-amount)
+    return brighten(-amount);
 }
 
 std::uint8_t Color::luminance() const {
-    // Веса 0,299, 0,587 и 0,114 взяты целыми числами с общим делителем 1000.
-    // Умножение до деления: иначе целочисленное деление обнулило бы вклад
-    // каждого канала. Формула та же, что pixel_luminance в версии на C.
     return clamp((299 * red_ + 587 * green_ + 114 * blue_) / 1000);
 }
 
