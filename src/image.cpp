@@ -1,4 +1,4 @@
-#include "C:\Users\user\Desktop\prog\include\image.hpp"
+#include "image.hpp"
 #include <algorithm>
 #include <iostream>
 #include <stdexcept>
@@ -10,21 +10,13 @@ struct Point {
     int x;
     int y;
 };
-} // namespace
+} //namespace
 
 bool Image::trace = false;
 int Image::live_count_ = 0;
 int Image::next_id_ = 1;
 
-// ============================================================================
-// Инвариант класса Image:
-// - width_ >= 0 && height_ >= 0
-// - pixels_ != nullptr <=> изображение не пустое (width_ > 0 && height_ > 0)
-// - pixels_ указывает на буфер размером width_ * height_ элементов Color
-// - Каждый пиксель в буфере — корректный Color (каналы в [0, 255])
-// - id_ уникален для каждого объекта
-// - live_count_ точно отражает количество объектов, владеющих буфером
-// ============================================================================
+
 
 ImageStatus Image::check_size(int width, int height) {
     if (width <= 0 || height <= 0) {
@@ -341,4 +333,30 @@ void Image::print_short() const {
               << ", bottom right " << static_cast<int>(last.red()) << ' '
               << static_cast<int>(last.green()) << ' ' << static_cast<int>(last.blue())
               << ", brightness " << darkest << "-" << brightest << '\n';
+}
+
+Image mapped(const Image& source, const PixelOp& operation) {
+    if (source.empty()) {
+        return Image();
+    }
+    Image result(source.width(), source.height());
+    for (int y = 0; y < source.height(); ++y) {
+        for (int x = 0; x < source.width(); ++x) {
+            result.set_pixel(x, y, operation(source.pixel(x, y)));
+        }
+    }
+    return result;
+}
+
+Image mapped_xy(const Image& source, const CoordPixelOp& operation) {
+    if (source.empty()) {
+        return Image();
+    }
+    Image result(source.width(), source.height());
+    for (int y = 0; y < source.height(); ++y) {
+        for (int x = 0; x < source.width(); ++x) {
+            result.set_pixel(x, y, operation(x, y, source.pixel(x, y)));
+        }
+    }
+    return result;
 }

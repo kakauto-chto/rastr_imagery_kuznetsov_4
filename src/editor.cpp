@@ -1,7 +1,9 @@
-#include "C:\Users\user\Desktop\prog\include\editor.hpp"
-#include "C:\Users\user\Desktop\prog\include\ppm_file.hpp"
-#include "C:\Users\user\Desktop\prog\include\filter.hpp"
+#include "editor.hpp"
+#include "ppm_file.hpp"
+#include "filter.hpp"
+#include "analyze.hpp"
 #include <cctype>
+#include <cmath>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -88,6 +90,13 @@ void Editor::print_help() {
               << "  load <file>              - read a PPM, either P3 or P6\n"
               << "  save <file> [text|bin]   - write, text P3 by default\n"
               << "  filters                  - apply all filters in sequence\n"
+              << "  vignette [strength]      - darken towards edges, 0..100 (default 70)\n"
+              << "  avg                      - average brightness (map + reduce)\n"
+              << "  hist                     - per-channel histogram, one pass\n"
+              << "  dark <threshold>         - fraction of pixels darker than threshold\n"
+              << "  common                   - the most frequent color\n"
+              << "  range                    - min and max brightness in one reduce\n"
+              << "  equalize                 - stretch brightness range to 0..255\n"
               << "  colors                   - check the color operations\n"
               << "  demo                     - object lifetime: copies and moves\n"
               << "  stress [n]               - create, copy, move and destroy n times\n"
@@ -362,14 +371,10 @@ void Editor::command_save(const std::vector<std::string>& words) {
               << (format == PpmFormat::binary ? "binary P6" : "text P3") << ")\n";
 }
 
-// Применение списка фильтров к изображению в одном цикле.
-// Контейнер хранит указатели на базовый класс Filter — конкретные типы
-// фильтров неизвестны в точке применения (полиморфизм).
 void Editor::command_filters() {
     if (!require_image()) {
         return;
     }
-
     std::vector<Filter*> filters;
     filters.push_back(new InvertFilter());
     filters.push_back(new GrayscaleFilter());
@@ -382,19 +387,128 @@ void Editor::command_filters() {
         std::cout << "  " << filter->name() << '\n';
         filter->apply(image_);
     }
-
-    // Освобождаем память — деструктор базового класса виртуальный,
-    // поэтому вызовется правильный деструктор каждого наследника.
     for (Filter* filter : filters) {
         delete filter;
     }
-
     std::cout << "All filters applied. Size: " << image_.width() << " x "
               << image_.height() << '\n';
 }
 
 ImageStatus Editor::save_to_path() const {
     return PpmFile::save(path_, image_, PpmFormat::text);
+}
+
+// ============================================================================
+// Практика 13: виньетка на обходе с координатами mapped_xy.
+// ============================================================================
+void Editor::command_vignette(const std::vector<std::string>& words) {
+    if (!require_image()) {
+        return;
+    }
+    int strength = 70;
+    if (words.size() >= 2 && (!parse_int(words[1], strength) || strength < 0 || strength > 100)) {
+        std::cout << "Usage: vignette [strength 0..100]\n";
+        return;
+    }
+    const double cx = (image_.width() - 1) / 2.0;
+    const double cy = (image_.height() - 1) / 2.0;
+    const double radius = std::sqrt(cx * cx + cy * cy);
+    const double k = strength / 100.0;
+    // Захват по значению: лямбда не зависит от времени жизни cx/cy/radius/k.
+    image_ = mapped_xy(image_, [cx, cy, radius, k](int x, int y, const Color& c) {
+        const double dx = x - cx;
+        const double dy = y - cy;
+        const double d = radius > 0 ? std::sqrt(dx * dx + dy * dy) / radius : 0.0;
+        const double factor = 1.0 - k * d * d;
+        return Color::from_rgb(Color::clamp(static_cast<int>(c.red() * factor)),
+                               Color::clamp(static_cast<int>(c.green() * factor)),
+                               Color::clamp(static_cast<int>(c.blue() * factor)));
+    });
+    std::cout << "Vignette applied, strength " << strength << "%.\n";
+}
+
+// ============================================================================
+// Практика 14: аналитические запросы как комбинации filter / map / reduce.
+// ============================================================================
+void Editor::command_avg() const {
+    if (!require_image()) {
+        return;
+    }
+    std::ios::fmtflags flags = std::cout.flags();
+    std::streamsize prec = std::cout.precision();
+    std::cout << "Average brightness: " << std::fixed << std::setprecision(2)
+              << average_brightness(image_) << '\n';
+    std::cout.flags(flags);
+    std::cout.precision(prec);
+}
+
+void Editor::command_hist() const {
+    if (!require_image()) {
+        return;
+    }
+    const Histogram h = channel_histogram(image_);   // один проход, один раз
+    const char* names[3] = { "red", "green", "blue" };
+    for (int c = 0; c < 3; ++c) {
+        std::cout << names[c] << " channel, 16 bins of 16 levels:\n";
+        for (int bin = 0; bin < 16; ++bin) {
+            long long total = 0;
+            for (int v = bin * 16; v < bin * 16 + 16; ++v) {
+                total += h[c][v];
+            }
+            std::cout << "  " << std::setw(3) << bin * 16 << "-" << std::setw(3)
+                      << bin * 16 + 15 << ": " << total << '\n';
+        }
+    }
+}
+
+void Editor::command_dark(const std::vector<std::string>& words) const {
+    if (!require_image()) {
+        return;
+    }
+    if (words.size() != 2) {
+        std::cout << "Usage: dark <threshold 0..255>\n";
+        return;
+    }
+    int t = 0;
+    if (!parse_int(words[1], t) || t < 0 || t > 255) {
+        std::cout << "Threshold must be 0..255\n";
+        return;
+    }
+    std::ios::fmtflags flags = std::cout.flags();
+    std::streamsize prec = std::cout.precision();
+    std::cout << "Darker than " << t << ": " << std::fixed << std::setprecision(2)
+              << dark_fraction(image_, t) * 100.0 << "%\n";
+    std::cout.flags(flags);
+    std::cout.precision(prec);
+}
+
+void Editor::command_common() const {
+    if (!require_image()) {
+        return;
+    }
+    const CommonColor common = most_common_color(image_);
+    std::cout << "Most common color: ";
+    print_hex(common.color);
+    std::cout << " (" << common.count << " pixels)\n";
+}
+
+void Editor::command_range() const {
+    if (!require_image()) {
+        return;
+    }
+    const BrightnessRange r = brightness_range(image_);
+    std::cout << "Brightness range (one reduce): " << r.darkest << " .. " << r.brightest << '\n';
+}
+
+void Editor::command_equalize() {
+    if (!require_image()) {
+        return;
+    }
+    const BrightnessRange before = brightness_range(image_);
+    image_ = equalize_levels(image_);
+    const BrightnessRange after = brightness_range(image_);
+    std::cout << "Levels equalized: brightness " << before.darkest << ".." << before.brightest
+              << " -> " << after.darkest << ".." << after.brightest << '\n';
 }
 
 void Editor::command_colors() {
@@ -546,6 +660,20 @@ bool Editor::execute(const std::vector<std::string>& words) {
         command_save(words);
     } else if (is_command(name, "filters")) {
         command_filters();
+    } else if (is_command(name, "vignette")) {
+        command_vignette(words);
+    } else if (is_command(name, "avg")) {
+        command_avg();
+    } else if (is_command(name, "hist")) {
+        command_hist();
+    } else if (is_command(name, "dark")) {
+        command_dark(words);
+    } else if (is_command(name, "common")) {
+        command_common();
+    } else if (is_command(name, "range")) {
+        command_range();
+    } else if (is_command(name, "equalize")) {
+        command_equalize();
     } else if (is_command(name, "colors")) {
         command_colors();
     } else if (is_command(name, "demo")) {

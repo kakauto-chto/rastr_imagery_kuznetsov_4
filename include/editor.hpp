@@ -3,14 +3,6 @@
 #include <vector>
 #include "image.hpp"
 
-// ============================================================================
-// Инвариант класса Editor:
-// - path_ — путь к файлу (может быть пустым, если файл не задан)
-// - image_ — текущее изображение (может быть пустым, пока ничего не загружено)
-// - Все команды проверяют наличие изображения через require_image() перед
-//   выполнением операций, требующих изображение
-// ============================================================================
-
 class Editor {
 public:
     bool execute(const std::vector<std::string>& words);
@@ -19,12 +11,12 @@ public:
     [[nodiscard]] ImageStatus save_to_path() const;
     [[nodiscard]] const std::string& path() const { return path_; }
     static void print_help();
-    
+
 private:
     [[nodiscard]] bool require_image() const;
     bool ensure_image(int width, int height);
     void print_info() const;
-    
+
     void command_size(const std::vector<std::string>& words);
     void command_gen(const std::vector<std::string>& words);
     void command_invert();
@@ -38,11 +30,21 @@ private:
     void command_load(const std::vector<std::string>& words);
     void command_save(const std::vector<std::string>& words);
     void command_filters();
-    
+
+    // Практики 13-14: обход с координатами и аналитические запросы.
+    // Не static: работают с image_ конкретного объекта.
+    void command_vignette(const std::vector<std::string>& words);
+    void command_avg() const;
+    void command_hist() const;
+    void command_dark(const std::vector<std::string>& words) const;
+    void command_common() const;
+    void command_range() const;
+    void command_equalize();
+
     static void command_colors();
     static void command_demo();
     static void command_stress(const std::vector<std::string>& words);
-    
+
     std::string path_;
     Image image_;
 };

@@ -2,7 +2,7 @@
 #include <sstream>
 #include <string>
 #include <vector>
-#include "C:\Users\user\Desktop\prog\include\editor.hpp"
+#include "editor.hpp"
 
 namespace {
 

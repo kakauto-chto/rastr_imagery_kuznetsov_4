@@ -12,7 +12,17 @@ add_executable(raster_editor
         src/color.cpp
         src/ppm_file.cpp
         src/filter.cpp
+        include/color.hpp
+        include/editor.hpp
+        include/filter.hpp
+        include/image.hpp
+        include/ppm_file.hpp
+        include/analyze.hpp
+        include/analyze.hpp
+        src/analyze.cpp
 )
+
+target_include_directories(raster_editor PRIVATE include)
 
 target_compile_options(raster_editor PRIVATE
         $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:

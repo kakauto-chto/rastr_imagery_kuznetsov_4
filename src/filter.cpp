@@ -1,86 +1,61 @@
-#include "C:\Users\user\Desktop\prog\include\filter.hpp"
-#include "C:\Users\user\Desktop\prog\include\image.hpp"
-#include "C:\Users\user\Desktop\prog\include\color.hpp"
+#include "filter.hpp"
+#include "image.hpp"
+#include "color.hpp"
 #include <algorithm>
+#include <utility>
 
 // ============================================================================
-// Инвариант базового класса Filter:
-// - Объект фильтра всегда готов к применению.
-// - Деструктор виртуальный: без него удаление через указатель на базовый
-//   класс hвызовет только деструктор базы, а не наследника — ресурсы
-//   наследника не освободятся.
-// - Метод apply() принимает изображение по неконстантной ссылке и может
-//   изменять его пиксели.
-// ============================================================================
-
-// ============================================================================
-// InvertFilter — инверсия цветов
-// Инвариант: фильтр не хранит состояния, всегда готов к применению.
+// Практика 13. Четыре фильтра теперь НЕ содержат собственных циклов:
+// каждый выражен лямбдой, переданной в единственный обход mapped().
+//
+// Лямбда без захвата (invert, grayscale) эквивалентна обычной функции и
+// не создаёт объект с полями. Лямбда с захватом (brightness, contrast)
+// создаёт объект-замыкание, хранящий параметр; захват ТОЛЬКО по значению,
+// чтобы лямбда не зависела от времени жизни локальной переменной.
+//
+// Вывод (п.5): раньше четыре фильтра несли по собственному циклу обхода
+// (~10 строк каждый); теперь обход один, а фильтры — лямбды в 1–4 строки.
 // ============================================================================
 
 void InvertFilter::apply(Image& image) const {
-    image.invert();
+    image = mapped(image, [](const Color& c) { return c.inverted(); });
 }
 
 const char* InvertFilter::name() const {
     return "Invert";
 }
 
-// ============================================================================
-// GrayscaleFilter — оттенки серого
-// Инвариант: фильтр не хранит состояния.
-// ============================================================================
-
 void GrayscaleFilter::apply(Image& image) const {
-    for (int y = 0; y < image.height(); ++y) {
-        for (int x = 0; x < image.width(); ++x) {
-            Color c = image.pixel(x, y);
-            image.set_pixel(x, y, c.to_gray());
-        }
-    }
+    image = mapped(image, [](const Color& c) { return c.to_gray(); });
 }
 
 const char* GrayscaleFilter::name() const {
     return "Grayscale";
 }
 
-// ============================================================================
-// BrightnessFilter — изменение яркости
-// Инвариант: delta_ — целое число; положительное осветляет, отрицательное
-// затемняет. Насыщение каналов гарантируется методом Color::brighten().
-// ============================================================================
-
 BrightnessFilter::BrightnessFilter(int delta) : delta_(delta) {}
 
 void BrightnessFilter::apply(Image& image) const {
-    image.brighten(delta_);
+    image = mapped(image, [delta = delta_](const Color& c) {
+        Color result = c;
+        result.brighten(delta);
+        return result;
+    });
 }
 
 const char* BrightnessFilter::name() const {
     return "Brightness";
 }
 
-// ============================================================================
-// ContrastFilter — контраст
-// Инвариант: factor_ — целое число; 100 — без изменений, >100 — увеличение,
-// <100 — уменьшение. Формула: new = (old - 128) * factor / 100 + 128.
-// Насыщение гарантируется Color::clamp().
-// ============================================================================
-
 ContrastFilter::ContrastFilter(int factor) : factor_(factor) {}
 
 void ContrastFilter::apply(Image& image) const {
-    for (int y = 0; y < image.height(); ++y) {
-        for (int x = 0; x < image.width(); ++x) {
-            Color c = image.pixel(x, y);
-            int r = (static_cast<int>(c.red()) - 128) * factor_ / 100 + 128;
-            int g = (static_cast<int>(c.green()) - 128) * factor_ / 100 + 128;
-            int b = (static_cast<int>(c.blue()) - 128) * factor_ / 100 + 128;
-            image.set_pixel(x, y, Color::from_rgb(Color::clamp(r),
-                                                   Color::clamp(g),
-                                                   Color::clamp(b)));
-        }
-    }
+    image = mapped(image, [factor = factor_](const Color& c) {
+        const int r = (static_cast<int>(c.red()) - 128) * factor / 100 + 128;
+        const int g = (static_cast<int>(c.green()) - 128) * factor / 100 + 128;
+        const int b = (static_cast<int>(c.blue()) - 128) * factor / 100 + 128;
+        return Color::from_rgb(Color::clamp(r), Color::clamp(g), Color::clamp(b));
+    });
 }
 
 const char* ContrastFilter::name() const {
@@ -88,14 +63,12 @@ const char* ContrastFilter::name() const {
 }
 
 // ============================================================================
-// BlurFilter — размытие (box blur 3x3)
-// Инвариант: фильтр не хранит состояния. Результат для каждого пикселя
-// вычисляется на основе ИСХОДНОГО изображения, поэтому используется
-// временный буфер result. Писать в тот же буфер нельзя: обработанные
-// пиксели использовались бы как исходные для следующих, и картинка
-// «смазывалась» бы в одну сторону.
+// Blur НЕ выражается через mapped(): результат пикселя зависит от СОСЕДЕЙ,
+// а операция над пикселем видит только свой цвет. Размытию нужен другой вид
+// обхода — с доступом к окрестности, поэтому у него собственный цикл и
+// временный буфер (писать в тот же буфер нельзя: обработанные пиксели
+// стали бы исходными для следующих).
 // ============================================================================
-
 void BlurFilter::apply(Image& image) const {
     int width = image.width();
     int height = image.height();
@@ -105,7 +78,6 @@ void BlurFilter::apply(Image& image) const {
         for (int x = 0; x < width; ++x) {
             int sum_r = 0, sum_g = 0, sum_b = 0;
             int count = 0;
-
             for (int dy = -1; dy <= 1; ++dy) {
                 for (int dx = -1; dx <= 1; ++dx) {
                     int nx = x + dx;
@@ -119,35 +91,15 @@ void BlurFilter::apply(Image& image) const {
                     }
                 }
             }
-
             result.set_pixel(x, y, Color::from_rgb(
                 static_cast<std::uint8_t>(sum_r / count),
                 static_cast<std::uint8_t>(sum_g / count),
-                static_cast<std::uint8_t>(sum_b / count)
-            ));
+                static_cast<std::uint8_t>(sum_b / count)));
         }
     }
-
     image = std::move(result);
 }
 
 const char* BlurFilter::name() const {
     return "Blur";
 }
-
-// ============================================================================
-// Вопрос: поворот на 90 градусов — это фильтр или отдельная сущность?
-//
-// Ответ: Поворот на 90 градусов — это ОТДЕЛЬНАЯ СУЩНОСТЬ, а не фильтр.
-//
-// Обоснование через принцип подстановки Лисков:
-// - Фильтры предполагают, что размеры изображения не меняются. Метод
-//   apply() модифицирует пиксели, сохраняя геометрию (ширину и высоту).
-// - Поворот на 90° меняет ширину и высоту местами. Это нарушает инвариант
-//   фильтра о неизменности размеров.
-// - Если бы поворот был фильтром, код, ожидающий неизменности размеров
-//   после применения фильтра (например, цикл по исходным координатам),
-//   сломался бы — принцип подстановки нарушен.
-//
-// Поэтому поворот — это операция геометрической трансформации, а не фильтр.
-// ============================================================================

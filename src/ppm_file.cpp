@@ -1,21 +1,13 @@
-#include "C:\Users\user\Desktop\prog\include\ppm_file.hpp"
-#include "C:\Users\user\Desktop\prog\include\image.hpp"
-#include "C:\Users\user\Desktop\prog\include\color.hpp"
+#include "ppm_file.hpp"
+#include "image.hpp"
+#include "color.hpp"
 #include <algorithm>
 #include <cctype>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
 
-// ============================================================================
-// Инвариант класса PpmFile:
-// - Класс не хранит состояния, все методы статические.
-// - Метод load() читает во временное изображение и перемещает его в целевое
-//   только при успешном чтении всего файла — оборванный файл не портит
-//   открытое изображение.
-// - Метод save() проверяет, что изображение не пустое, и явно закрывает файл
-//   для обнаружения ошибок записи.
-// ============================================================================
+
 
 namespace {
 
